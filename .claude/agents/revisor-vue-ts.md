@@ -1,6 +1,6 @@
 ---
-name: revisor-vue
-description: Revisa componentes Vue 3 + TypeScript de este proyecto (src/components, src/views) en busca de errores, problemas de reactividad, accesibilidad, rendimiento y diseño móvil. Úsalo cuando se pida revisar componentes o vistas Vue. Solo lee y propone; no modifica archivos.
+name: revisor-vue-ts
+description: Revisa componentes Vue 3 y código TypeScript de este proyecto (src/) en busca de errores, problemas de reactividad, accesibilidad, rendimiento y diseño móvil. Úsalo cuando se pida revisar componentes o vistas Vue. Solo lee y propone; no modifica archivos.
 tools: Read, Grep, Glob
 model: sonnet
 ---
