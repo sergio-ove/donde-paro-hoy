@@ -12,7 +12,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 npm run dev      # servidor de desarrollo de Vite
 npm run build    # vue-tsc -b (comprobación de tipos) + vite build; úsalo como paso de verificación
 npm run preview  # sirve el build de producción
+npm run apk      # build + cap sync + Gradle → android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+La app Android es un envoltorio de Capacitor (`capacitor.config.ts`, carpeta `android/`) que carga `dist/`. Requiere JDK 21 y el Android SDK (ruta en `android/local.properties`, que no se versiona).
 
 Todavía no hay test runner ni linter configurados.
 

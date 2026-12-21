@@ -41,6 +41,13 @@ body,
 #app {
   display: flex;
   flex-direction: column;
+  height: 100dvh; /* altura visible real en móvil (sin la barra del navegador) */
+}
+
+/* Solo hace scroll el panel de resultados, nunca la página entera */
+body {
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a {

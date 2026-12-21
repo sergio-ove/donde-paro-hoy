@@ -18,6 +18,8 @@ const MAX_LINE_POINTS = 400
 const AREA_MARGIN = 150
 /** Número máximo de sitios que se devuelven (repartidos a lo largo de la ruta). */
 const MAX_RESULTS = 20
+/** Tiempo máximo de espera por servidor Overpass antes de probar el siguiente (lo normal son 2-3 s). */
+const OVERPASS_TIMEOUT_MS = 20_000
 
 /**
  * Busca bares/restaurantes situados en áreas de servicio (`highway=services`) a menos de
@@ -135,7 +137,12 @@ async function queryOverpass(query: string): Promise<{ elements: OverpassElement
   const errors: string[] = []
   for (const url of config.overpassUrls) {
     try {
-      const res = await fetchFrom('Overpass', url, { method: 'POST', body: new URLSearchParams({ data: query }) })
+      // Con tiempo límite: si un servidor se cuelga, se pasa al siguiente en vez de esperar sin fin
+      const res = await fetchFrom('Overpass', url, {
+        method: 'POST',
+        body: new URLSearchParams({ data: query }),
+        timeoutMs: OVERPASS_TIMEOUT_MS,
+      })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const text = await res.text()
       // Overpass a veces responde 200 con una página HTML/XML de error en lugar de JSON
@@ -148,7 +155,12 @@ async function queryOverpass(query: string): Promise<{ elements: OverpassElement
       if (!Array.isArray(data.elements)) throw new Error('respuesta inesperada')
       return { elements: data.elements }
     } catch (e) {
-      errors.push(`${new URL(url).host}: ${e instanceof Error ? e.message : e}`)
+      // Si el tiempo se agota mientras llega la respuesta, el error es un TimeoutError genérico
+      const reason =
+        e instanceof DOMException && e.name === 'TimeoutError'
+          ? 'no respondió a tiempo'
+          : e instanceof Error ? e.message : String(e)
+      errors.push(`${new URL(url).host}: ${reason}`)
     }
   }
   throw new Error(`No se pudieron buscar lugares (${errors.join('; ')})`)

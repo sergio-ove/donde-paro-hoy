@@ -36,11 +36,14 @@ function onInput() {
 
 async function fetchSuggestions(text: string) {
   controller?.abort() // cancela la petición anterior si aún no ha respondido
-  controller = new AbortController()
+  const current = (controller = new AbortController())
   try {
-    suggestions.value = await suggestPlaces(text, controller.signal)
+    const result = await suggestPlaces(text, current.signal)
+    // Si mientras tanto se eligió, borró o cerró, esta respuesta ya no vale: no reabrir la lista
+    if (current.signal.aborted) return
+    suggestions.value = result
     activeIndex.value = -1
-    open.value = suggestions.value.length > 0
+    open.value = result.length > 0
   } catch (e) {
     if ((e as Error).name !== 'AbortError') close() // si falla, se sigue pudiendo escribir a mano
   }
@@ -52,7 +55,10 @@ function choose(s: Suggestion) {
   close()
 }
 
+/** Cierra la lista y anula cualquier búsqueda pendiente (en espera o en curso) */
 function close() {
+  clearTimeout(timer)
+  controller?.abort()
   open.value = false
   activeIndex.value = -1
 }
@@ -74,10 +80,7 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-onBeforeUnmount(() => {
-  clearTimeout(timer)
-  controller?.abort()
-})
+onBeforeUnmount(close)
 </script>
 
 <template>

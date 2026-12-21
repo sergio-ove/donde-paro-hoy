@@ -21,7 +21,17 @@ import { RouterLink, RouterView } from 'vue-router'
   align-items: center;
   justify-content: space-between;
   padding: 0.75rem 1.25rem;
+  /* En Android/iOS la app va de borde a borde: deja sitio a la barra de estado */
+  padding-top: calc(0.75rem + env(safe-area-inset-top));
   border-bottom: 1px solid var(--border);
+}
+@media (max-width: 720px) {
+  .app-header {
+    padding-inline: 1rem;
+  }
+  .brand {
+    font-size: 1rem;
+  }
 }
 .brand {
   font-weight: 700;
@@ -35,5 +45,6 @@ nav {
 .app-main {
   flex: 1;
   min-height: 0;
+  overflow-y: auto; /* páginas largas (p. ej. Acerca de) hacen scroll aquí */
 }
 </style>
