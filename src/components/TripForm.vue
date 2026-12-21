@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PlaceAutocomplete from '@/components/PlaceAutocomplete.vue'
 import { useTripStore } from '@/stores/trip'
 import type { PlaceType } from '@/types'
 
@@ -22,11 +23,19 @@ function onSubmit() {
   <form class="trip-form" @submit.prevent="onSubmit">
     <label>
       Origen
-      <input v-model="trip.originQuery" placeholder="Ej. Madrid" required />
+      <PlaceAutocomplete
+        v-model="trip.originQuery"
+        v-model:selected="trip.originChoice"
+        placeholder="Ej. Madrid"
+      />
     </label>
     <label>
       Destino
-      <input v-model="trip.destinationQuery" placeholder="Ej. Toledo" required />
+      <PlaceAutocomplete
+        v-model="trip.destinationQuery"
+        v-model:selected="trip.destinationChoice"
+        placeholder="Ej. Zaragoza"
+      />
     </label>
 
     <fieldset>

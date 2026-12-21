@@ -1,6 +1,7 @@
 import { config } from '@/config'
 import type { LatLng, Place, PlaceType, RouteResult, SearchFilters } from '@/types'
 import { nearestSampleKm, samplePath } from '@/utils/geo'
+import { fetchFrom } from '@/utils/http'
 
 interface OverpassElement {
   type: 'node' | 'way' | 'relation'
@@ -15,8 +16,8 @@ interface OverpassElement {
 const MAX_LINE_POINTS = 400
 /** Distancia (m) al contorno del área de servicio dentro de la que se buscan locales. */
 const AREA_MARGIN = 150
-/** Número máximo de sitios que se devuelven. */
-const MAX_RESULTS = 7
+/** Número máximo de sitios que se devuelven (repartidos a lo largo de la ruta). */
+const MAX_RESULTS = 20
 
 /**
  * Busca bares/restaurantes situados en áreas de servicio (`highway=services`) a menos de
@@ -93,7 +94,34 @@ foreach.areas->.s(
     }
   }
 
-  return places.sort((a, b) => a.kmFromStart - b.kmFromStart).slice(0, MAX_RESULTS)
+  return spreadAlongRoute(places, totalKm, MAX_RESULTS)
+}
+
+/**
+ * Elige como mucho `max` sitios repartidos por toda la ruta, para no quedarse solo con
+ * los más cercanos al origen. Divide la ruta en `max` tramos iguales y, para el centro de
+ * cada tramo, toma el sitio libre más cercano (en km). Los locales reales tienen preferencia
+ * sobre las áreas de servicio sin locales registrados. Devuelve el resultado ordenado por km.
+ */
+function spreadAlongRoute(places: Place[], totalKm: number, max: number): Place[] {
+  if (places.length <= max) return [...places].sort((a, b) => a.kmFromStart - b.kmFromStart)
+
+  const segmentKm = totalKm / max
+  // Penalización: un área vacía solo gana si no hay ningún local a menos de un tramo
+  const cost = (p: Place, targetKm: number) =>
+    Math.abs(p.kmFromStart - targetKm) + (p.type === 'services' ? segmentKm : 0)
+
+  const remaining = [...places]
+  const chosen: Place[] = []
+  for (let i = 0; i < max; i++) {
+    const targetKm = (i + 0.5) * segmentKm // centro del tramo i
+    let best = 0
+    for (let j = 1; j < remaining.length; j++) {
+      if (cost(remaining[j]!, targetKm) < cost(remaining[best]!, targetKm)) best = j
+    }
+    chosen.push(...remaining.splice(best, 1))
+  }
+  return chosen.sort((a, b) => a.kmFromStart - b.kmFromStart)
 }
 
 function elementPosition(el: OverpassElement): LatLng | null {
@@ -107,7 +135,7 @@ async function queryOverpass(query: string): Promise<{ elements: OverpassElement
   const errors: string[] = []
   for (const url of config.overpassUrls) {
     try {
-      const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) })
+      const res = await fetchFrom('Overpass', url, { method: 'POST', body: new URLSearchParams({ data: query }) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const text = await res.text()
       // Overpass a veces responde 200 con una página HTML/XML de error en lugar de JSON

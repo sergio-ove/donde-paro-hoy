@@ -8,6 +8,9 @@ import type { Location, Place, RouteResult, SearchFilters } from '@/types'
 export const useTripStore = defineStore('trip', () => {
   const originQuery = ref('')
   const destinationQuery = ref('')
+  /** Lugar elegido en el autocompletado; si es null se geocodifica el texto escrito */
+  const originChoice = ref<Location | null>(null)
+  const destinationChoice = ref<Location | null>(null)
   const filters = ref<SearchFilters>({ types: ['bar', 'restaurant'], radius: 300 })
 
   const origin = ref<Location | null>(null)
@@ -26,9 +29,10 @@ export const useTripStore = defineStore('trip', () => {
     route.value = null
     selectedPlaceId.value = null
     try {
+      // Si se eligió una sugerencia ya tenemos sus coordenadas; si no, se busca el texto
       const [from, to] = await Promise.all([
-        geocode(originQuery.value),
-        geocode(destinationQuery.value),
+        originChoice.value ?? geocode(originQuery.value),
+        destinationChoice.value ?? geocode(destinationQuery.value),
       ])
       origin.value = from
       destination.value = to
@@ -44,6 +48,8 @@ export const useTripStore = defineStore('trip', () => {
   return {
     originQuery,
     destinationQuery,
+    originChoice,
+    destinationChoice,
     filters,
     origin,
     destination,
