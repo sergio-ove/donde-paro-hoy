@@ -2,6 +2,7 @@
 import L from 'leaflet'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useTripStore } from '@/stores/trip'
+import type { PlaceKind } from '@/types'
 
 const trip = useTripStore()
 const container = ref<HTMLDivElement | null>(null)
@@ -10,6 +11,11 @@ let map: L.Map | null = null
 const routeLayer = L.layerGroup()
 const placesLayer = L.layerGroup()
 const markers = new Map<string, L.CircleMarker>()
+
+const MARKER_COLORS: Partial<Record<PlaceKind, string>> = {
+  restaurant: '#1971c2',
+  services: '#868e96',
+}
 
 onMounted(() => {
   map = L.map(container.value!).setView([40.4168, -3.7038], 6)
@@ -54,10 +60,12 @@ watch(
         radius: 7,
         color: '#fff',
         weight: 2,
-        fillColor: place.type === 'restaurant' ? '#1971c2' : '#e8590c',
+        fillColor: MARKER_COLORS[place.type] ?? '#e8590c',
         fillOpacity: 0.9,
       })
-        .bindPopup(`<strong>${escapeHtml(place.name)}</strong><br>${place.type}`)
+        .bindPopup(
+          `<strong>${escapeHtml(place.name)}</strong><br>${escapeHtml(place.serviceArea)}`,
+        )
         .on('click', () => (trip.selectedPlaceId = place.id))
         .addTo(placesLayer)
       markers.set(place.id, marker)

@@ -22,7 +22,7 @@ El flujo de datos es una única cadena que orquesta el store de Pinia `src/store
 
 1. `services/geocoding.ts`: texto de origen/destino → coordenadas (Nominatim).
 2. `services/routing.ts`: coordenadas → `RouteResult` con la polilínea completa (OSRM, `geometries=geojson`; OSRM/GeoJSON usan `[lng, lat]`, que aquí se convierte a `{lat, lng}`).
-3. `services/places.ts`: muestrea la polilínea (`utils/geo.ts#samplePath`, paso = max(radio, kmTotales/40)) y envía **una sola** consulta a Overpass que une cláusulas `around:` por cada punto muestreado; los resultados se deduplican por id de OSM y se anotan con `kmFromStart` (muestra más cercana) para ordenarlos.
+3. `services/places.ts`: solo recomienda sitios **en áreas de servicio** (`highway=services`), para que las paradas estén a pie de carretera. Simplifica la polilínea (`utils/geo.ts#samplePath`, máx. 400 vértices) y envía **una sola** consulta a Overpass: `around:` sobre la línea completa busca las áreas y un `foreach` emite cada área seguida de sus locales (`amenity` a ≤150 m de ella). El parser depende de ese orden para asociar cada local a su área. Las áreas sin locales en OSM se devuelven como sitio de tipo `services`. No se usa `highway=rest_area` porque en ciudades hay plazas etiquetadas así que cuelan locales urbanos. Todo se anota con `kmFromStart` (vértice más cercano) para ordenar.
 
 Los componentes solo leen y escriben en el store: `TripForm` edita búsquedas y filtros y llama a `planTrip`; `MapView` observa `route`, `places` y `selectedPlaceId` y actualiza Leaflet de forma imperativa (sin librería envoltorio para Vue); `PlaceList` muestra `places` y fija `selectedPlaceId`. Los tipos compartidos están en `src/types/index.ts`.
 

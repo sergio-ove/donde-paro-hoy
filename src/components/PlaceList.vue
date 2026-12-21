@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useTripStore } from '@/stores/trip'
-import type { PlaceType } from '@/types'
+import type { PlaceKind } from '@/types'
 
 const trip = useTripStore()
 
-const typeLabels: Record<PlaceType, string> = {
+const typeLabels: Record<PlaceKind, string> = {
   bar: 'Bar',
   pub: 'Pub',
   restaurant: 'Restaurante',
   cafe: 'Cafetería',
   fast_food: 'Comida rápida',
+  services: 'Área de servicio (sin locales registrados)',
 }
 
 const summary = computed(() => {
@@ -29,7 +30,7 @@ const summary = computed(() => {
     <p class="summary">Trayecto: {{ summary }} · {{ trip.places.length }} sitios</p>
 
     <p v-if="trip.places.length === 0" class="empty">
-      No hay sitios cerca de la ruta. Prueba a aumentar la distancia máxima.
+      No hay áreas de servicio junto a la ruta. Prueba a aumentar la distancia máxima.
     </p>
 
     <ul>
@@ -43,6 +44,9 @@ const summary = computed(() => {
         <span class="meta">
           {{ typeLabels[place.type] ?? place.type }} · km {{ place.kmFromStart.toFixed(0) }}
           <template v-if="place.tags.cuisine"> · {{ place.tags.cuisine }}</template>
+        </span>
+        <span v-if="place.type !== 'services' && place.serviceArea !== place.name" class="meta">
+          ⛽ {{ place.serviceArea }}
         </span>
       </li>
     </ul>

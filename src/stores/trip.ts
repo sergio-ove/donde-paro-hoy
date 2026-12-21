@@ -8,7 +8,7 @@ import type { Location, Place, RouteResult, SearchFilters } from '@/types'
 export const useTripStore = defineStore('trip', () => {
   const originQuery = ref('')
   const destinationQuery = ref('')
-  const filters = ref<SearchFilters>({ types: ['bar', 'restaurant'], radius: 500 })
+  const filters = ref<SearchFilters>({ types: ['bar', 'restaurant'], radius: 300 })
 
   const origin = ref<Location | null>(null)
   const destination = ref<Location | null>(null)

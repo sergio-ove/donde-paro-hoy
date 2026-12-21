@@ -1,5 +1,5 @@
 import { config } from '@/config'
-import type { Place, PlaceType, RouteResult, SearchFilters } from '@/types'
+import type { LatLng, Place, PlaceType, RouteResult, SearchFilters } from '@/types'
 import { nearestSampleKm, samplePath } from '@/utils/geo'
 
 interface OverpassElement {
@@ -11,49 +11,95 @@ interface OverpassElement {
   tags?: Record<string, string>
 }
 
-/** Máximo de puntos de muestreo para no saturar Overpass en rutas largas. */
-const MAX_SAMPLES = 40
+/** Máximo de vértices de la ruta que se envían a Overpass (limita el tamaño de la consulta). */
+const MAX_LINE_POINTS = 400
+/** Distancia (m) al contorno del área de servicio dentro de la que se buscan locales. */
+const AREA_MARGIN = 150
+/** Número máximo de sitios que se devuelven. */
+const MAX_RESULTS = 7
 
-/** Busca bares/restaurantes a menos de `filters.radius` metros de la ruta. */
+/**
+ * Busca bares/restaurantes situados en áreas de servicio (`highway=services`) a menos de
+ * `filters.radius` metros de la ruta. Las áreas sin locales registrados se devuelven como
+ * un sitio de tipo `services`.
+ */
 export async function findPlacesAlongRoute(
   route: RouteResult,
   filters: SearchFilters,
 ): Promise<Place[]> {
-  if (filters.types.length === 0) return []
-
   const totalKm = route.distance / 1000
-  const stepKm = Math.max(filters.radius / 1000, totalKm / MAX_SAMPLES)
-  const samples = samplePath(route.path, stepKm)
+  const line = samplePath(route.path, Math.max(0.3, totalKm / MAX_LINE_POINTS))
+  const lineCoords = line.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(',')
 
-  const amenity = filters.types.join('|')
-  const r = filters.radius
-  const clauses = samples
-    .map((s) => `nwr(around:${r},${s.lat},${s.lng})["amenity"~"^(${amenity})$"]["name"];`)
-    .join('\n')
-  const query = `[out:json][timeout:25];(\n${clauses}\n);out center tags;`
+  // Por cada área: primero se emite el área y después los locales que hay en ella
+  const amenityQuery = filters.types.length
+    ? `nwr(around.s:${AREA_MARGIN})["amenity"~"^(${filters.types.join('|')})$"];\n  out center tags;`
+    : ''
+  const query = `[out:json][timeout:60];
+nwr(around:${filters.radius},${lineCoords})["highway"="services"]->.areas;
+foreach.areas->.s(
+  .s out center tags;
+  ${amenityQuery}
+);`
 
   const data = await queryOverpass(query)
 
-  const seen = new Set<string>()
   const places: Place[] = []
+  const seen = new Set<string>()
+  const emptyAreas: Place[] = []
+  let currentArea: Place | null = null
+  let currentAreaHasPlaces = false
+
+  const closeArea = () => {
+    if (currentArea && !currentAreaHasPlaces) emptyAreas.push(currentArea)
+  }
+
   for (const el of data.elements) {
+    const position = elementPosition(el)
+    if (!position || !el.tags) continue
     const id = `${el.type}/${el.id}`
-    const lat = el.lat ?? el.center?.lat
-    const lng = el.lon ?? el.center?.lon
-    if (seen.has(id) || lat === undefined || lng === undefined || !el.tags) continue
+    const kmFromStart = nearestSampleKm(position, line)
+
+    if (el.tags.highway === 'services') {
+      closeArea()
+      const name = el.tags.name ?? 'Área de servicio'
+      currentArea = { id, name, type: 'services', serviceArea: name, position, kmFromStart, tags: el.tags }
+      currentAreaHasPlaces = false
+      continue
+    }
+
+    if (!currentArea) continue
+    currentAreaHasPlaces = true
+    if (seen.has(id)) continue
     seen.add(id)
-    const position = { lat, lng }
     places.push({
       id,
-      name: el.tags.name ?? 'Sin nombre',
+      name: el.tags.name ?? currentArea.name,
       type: el.tags.amenity as PlaceType,
+      serviceArea: currentArea.name,
       position,
-      kmFromStart: nearestSampleKm(position, samples),
+      kmFromStart,
       tags: el.tags,
     })
   }
+  closeArea()
 
-  return places.sort((a, b) => a.kmFromStart - b.kmFromStart)
+  // Las áreas vacías solo se añaden si no hay ya un local a menos de 300 m (p. ej. el área del otro sentido)
+  for (const area of emptyAreas) {
+    const nearby = places.some((p) => Math.abs(p.kmFromStart - area.kmFromStart) < 0.3)
+    if (!nearby && !seen.has(area.id)) {
+      seen.add(area.id)
+      places.push(area)
+    }
+  }
+
+  return places.sort((a, b) => a.kmFromStart - b.kmFromStart).slice(0, MAX_RESULTS)
+}
+
+function elementPosition(el: OverpassElement): LatLng | null {
+  const lat = el.lat ?? el.center?.lat
+  const lng = el.lon ?? el.center?.lon
+  return lat === undefined || lng === undefined ? null : { lat, lng }
 }
 
 /** Lanza la consulta probando cada servidor Overpass hasta que uno devuelva JSON válido. */
@@ -63,7 +109,14 @@ async function queryOverpass(query: string): Promise<{ elements: OverpassElement
     try {
       const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }) })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = JSON.parse(await res.text()) as { elements?: OverpassElement[] }
+      const text = await res.text()
+      // Overpass a veces responde 200 con una página HTML/XML de error en lugar de JSON
+      let data: { elements?: OverpassElement[] }
+      try {
+        data = JSON.parse(text)
+      } catch {
+        throw new Error(extractOverpassError(text))
+      }
       if (!Array.isArray(data.elements)) throw new Error('respuesta inesperada')
       return { elements: data.elements }
     } catch (e) {
@@ -71,4 +124,10 @@ async function queryOverpass(query: string): Promise<{ elements: OverpassElement
     }
   }
   throw new Error(`No se pudieron buscar lugares (${errors.join('; ')})`)
+}
+
+function extractOverpassError(body: string): string {
+  const text = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+  const match = text.match(/Error\s*:\s*(.+?)(?:\s{2,}|$)/)
+  return match?.[1]?.trim().slice(0, 120) ?? 'respuesta no válida (no es JSON)'
 }

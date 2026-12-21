@@ -7,12 +7,18 @@ export interface Location extends LatLng {
   label: string
 }
 
+/** Tipos de local que se pueden filtrar (valores de `amenity` en OSM) */
 export type PlaceType = 'bar' | 'pub' | 'restaurant' | 'cafe' | 'fast_food'
+
+/** `services` = área de servicio sin locales registrados en OSM */
+export type PlaceKind = PlaceType | 'services'
 
 export interface Place {
   id: string
   name: string
-  type: PlaceType
+  type: PlaceKind
+  /** Nombre del área de servicio en la que está el local */
+  serviceArea: string
   position: LatLng
   /** Distancia aproximada (km) a lo largo de la ruta desde el origen */
   kmFromStart: number
@@ -30,6 +36,6 @@ export interface RouteResult {
 
 export interface SearchFilters {
   types: PlaceType[]
-  /** Radio de búsqueda alrededor de la ruta, en metros */
+  /** Distancia máxima entre la ruta y el área de servicio, en metros */
   radius: number
 }

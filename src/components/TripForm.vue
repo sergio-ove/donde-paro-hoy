@@ -30,7 +30,7 @@ function onSubmit() {
     </label>
 
     <fieldset>
-      <legend>Qué buscar</legend>
+      <legend>Qué buscar en las áreas de servicio</legend>
       <label v-for="opt in typeOptions" :key="opt.value" class="check">
         <input v-model="trip.filters.types" type="checkbox" :value="opt.value" />
         {{ opt.label }}
@@ -38,8 +38,8 @@ function onSubmit() {
     </fieldset>
 
     <label>
-      Distancia máxima a la ruta: {{ trip.filters.radius }} m
-      <input v-model.number="trip.filters.radius" type="range" min="100" max="2000" step="100" />
+      Distancia máxima del área de servicio a la ruta: {{ trip.filters.radius }} m
+      <input v-model.number="trip.filters.radius" type="range" min="100" max="1000" step="50" />
     </label>
 
     <button type="submit" :disabled="trip.loading">
